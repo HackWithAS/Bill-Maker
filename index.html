@@ -417,15 +417,17 @@ function labourRow(id) {
     : type === 'rft' ? nos * len * 3.28 : nos * len * height * depth;
   const nosText = textValue('lnos-'+id);
   const lenText = textValue('llen-'+id);
+  const heightText = type === 'rft' ? '' : textValue('lht-'+id);
+  const depthText = type === 'cft' ? textValue('ldepth-'+id) : '';
   const rateText = textValue('lrate-'+id);
   const factors = [nosText, lenText];
-  if (type === 'sqft') factors.push(textValue('lht-'+id), '10.76');
+  if (type === 'sqft') factors.push(heightText, '10.76');
   else if (type === 'rft') factors.push('3.28');
-  else factors.push(textValue('lht-'+id), textValue('ldepth-'+id));
+  else factors.push(heightText, depthText);
   const amount = moneyPaise([...factors, rateText]);
   if (!Number.isFinite(quantity) || quantity <= 0 || amount === null)
     return {error: 'Amount or measurement is too large.', field: 'lrate-'+id};
-  return {desc, nosText, lenText, rateText, type, factors, amount};
+  return {desc, nosText, lenText, heightText, depthText, rateText, type, factors, amount};
 }
 const materialUnits = ['pcs','sq.ft.','m²','m','kg','ton','bag','ltr','nos','month','—'];
 function materialRow(id) {
@@ -661,6 +663,15 @@ function clearForm(type) {
 }
 
 // ── Bill HTML builders ───────────────────────────────
+// Keep the existing eight-column invoice layout, while showing all dimensions
+// used in the calculation within the existing Length column.
+function labourDimensions(row) {
+  let dimensions = measure([row.lenText]);
+  if (row.type === 'sqft') dimensions += '<br><small>H/W: ' + measure([row.heightText]) + '</small>';
+  if (row.type === 'cft') dimensions += '<br><small>W: ' + measure([row.heightText])
+    + '<br>D: ' + measure([row.depthText]) + '</small>';
+  return dimensions;
+}
 function buildLabourHTML(bill) {
   const inv = escapeHTML(textValue('l-invoice') || '—');
   const date = escapeHTML(fmtDate(textValue('l-date')));
@@ -672,7 +683,7 @@ function buildLabourHTML(bill) {
   const total = bill.total;
   const rows = bill.rows.map((row,i) =>
     '<tr><td>'+(i+1)+'</td><td>'+escapeHTML(row.desc)+'</td>' +
-    '<td class="c">'+measure([row.nosText])+'</td><td class="c">'+measure([row.lenText])+'</td>' +
+    '<td class="c">'+measure([row.nosText])+'</td><td class="c">'+labourDimensions(row)+'</td>' +
     '<td class="c">'+labourTypes[row.type]+'</td>' +
     '<td class="c">'+measure(row.factors)+' '+row.type+'</td>' +
     '<td class="c">₹'+measure([row.rateText])+'</td>' +
@@ -688,7 +699,7 @@ function buildLabourHTML(bill) {
     (address ? '<div style="font-size:12px;color:#555">'+address+'</div>' : '') +
     (subject ? '<div style="font-size:12px;color:#666;margin-top:4px"><em>'+subject+'</em></div>' : '') + '</div>' +
     '<table class="bill-tbl"><thead><tr>' +
-    '<th>Sr.</th><th>Description</th><th class="c">Nos</th><th class="c">Length (m)</th><th class="c">Type</th><th class="c">Total</th><th class="c">Rate (₹)</th><th class="c">Amount (₹)</th>' +
+    '<th>Sr.</th><th>Description</th><th class="c">Nos</th><th class="c">Length (m) / H/W/D</th><th class="c">Type</th><th class="c">Total</th><th class="c">Rate (₹)</th><th class="c">Amount (₹)</th>' +
     '</tr></thead><tbody>'+rows+'</tbody>' +
     '<tfoot><tr class="bill-total-row"><td colspan="7" style="text-align:right;letter-spacing:.5px">TOTAL PAYABLE AMOUNT</td><td class="c" style="font-size:15px;letter-spacing:.3px">₹'+money(total)+'</td></tr></tfoot></table>' +
     '<div class="bill-words">('+amountWords(total)+')</div>' +
