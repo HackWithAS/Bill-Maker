@@ -311,8 +311,28 @@ function escapeHTML(value) {
 function textValue(id) {
   return document.getElementById(id)?.value.trim() || '';
 }
-function measure(n) {
-  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 6 }).format(n);
+// Decimal measurements are used as-entered for the calculation; showing
+// them rounded to six fractional digits can make a nonzero billed quantity
+// or rate appear as zero. Format the exact decimal product instead.
+function measure(factors) {
+  const [numerator, denominator] = decimalProduct(factors);
+  if (numerator === 0n) return '0';
+  const digits = String(numerator);
+  const scale = String(denominator).length - 1;
+  const padded = digits.padStart(scale + 1, '0');
+  const split = padded.length - scale;
+  const integer = padded.slice(0, split);
+  const fraction = padded.slice(split).replace(/0+$/, '');
+  const decimal = new Intl.NumberFormat('en-IN').format(BigInt(integer))
+    + (fraction ? '.' + fraction : '');
+  // Avoid hundreds of leading/trailing zeroes for extreme but accepted
+  // scientific-notation inputs. The scientific display remains exact.
+  const significant = digits.replace(/0+$/, '');
+  const exponent = digits.length - scale - 1;
+  const scientific = significant[0]
+    + (significant.length > 1 ? '.' + significant.slice(1) : '')
+    + 'e' + (exponent >= 0 ? '+' : '') + exponent;
+  return decimal.length > 24 && scientific.length < decimal.length ? scientific : decimal;
 }
 // Round each line to the nearest paise. Use integer paise for totals and
 // display to avoid rounding the same amount differently in preview and print.
@@ -331,8 +351,8 @@ function decimalFraction(raw) {
   else denominator = 10n ** BigInt(-exponent);
   return [numerator, denominator];
 }
-function moneyPaise(factors) {
-  let numerator = 100n;
+function decimalProduct(factors) {
+  let numerator = 1n;
   let denominator = 1n;
   for (const factor of factors) {
     const fraction = decimalFraction(factor);
@@ -340,7 +360,13 @@ function moneyPaise(factors) {
     numerator *= fraction[0];
     denominator *= fraction[1];
   }
-  const rounded = (2n * numerator + denominator) / (2n * denominator);
+  return [numerator, denominator];
+}
+function moneyPaise(factors) {
+  const product = decimalProduct(factors);
+  if (!product) return null;
+  const [numerator, denominator] = product;
+  const rounded = (200n * numerator + denominator) / (2n * denominator);
   return rounded <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(rounded) : null;
 }
 function money(paise) {
@@ -389,14 +415,17 @@ function labourRow(id) {
   // Preserve the original measurement conversion factors and CFT formula.
   const quantity = type === 'sqft' ? len * height * nos * 10.76
     : type === 'rft' ? nos * len * 3.28 : nos * len * height * depth;
-  const factors = [textValue('lnos-'+id), textValue('llen-'+id), textValue('lrate-'+id)];
+  const nosText = textValue('lnos-'+id);
+  const lenText = textValue('llen-'+id);
+  const rateText = textValue('lrate-'+id);
+  const factors = [nosText, lenText];
   if (type === 'sqft') factors.push(textValue('lht-'+id), '10.76');
   else if (type === 'rft') factors.push('3.28');
   else factors.push(textValue('lht-'+id), textValue('ldepth-'+id));
-  const amount = moneyPaise(factors);
+  const amount = moneyPaise([...factors, rateText]);
   if (!Number.isFinite(quantity) || quantity <= 0 || amount === null)
     return {error: 'Amount or measurement is too large.', field: 'lrate-'+id};
-  return {desc, nos, len, rate, type, quantity, amount};
+  return {desc, nosText, lenText, rateText, type, factors, amount};
 }
 const materialUnits = ['pcs','sq.ft.','m²','m','kg','ton','bag','ltr','nos','month','—'];
 function materialRow(id) {
@@ -410,9 +439,11 @@ function materialRow(id) {
   if (qty === null || qty <= 0) return {error: 'Enter a positive quantity.', field: 'mqty-'+id};
   if (!materialUnits.includes(unit)) return {error: 'Select a unit.', field: 'munit-'+id};
   if (rate === null || rate < 0) return {error: 'Enter a non-negative rate.', field: 'mrate-'+id};
-  const amount = moneyPaise([textValue('mqty-'+id), textValue('mrate-'+id)]);
+  const qtyText = textValue('mqty-'+id);
+  const rateText = textValue('mrate-'+id);
+  const amount = moneyPaise([qtyText, rateText]);
   if (amount === null) return {error: 'Amount is too large.', field: 'mrate-'+id};
-  return {desc, qty, unit, rate, amount};
+  return {desc, qtyText, unit, rateText, amount};
 }
 function rowTotals(rows) {
   const valid = rows.filter(row => !row.empty && !row.error);
@@ -538,7 +569,7 @@ function calcL(id) {
   const row = labourRow(id);
   const valid = !row.empty && !row.error;
   document.getElementById('ltot-'+id).textContent = valid
-    ? measure(row.quantity)+' '+row.type : '—';
+    ? measure(row.factors)+' '+row.type : '—';
   document.getElementById('lamt-'+id).textContent = valid ? '₹'+money(row.amount) : '—';
   updateLTotal();
 }
@@ -641,10 +672,10 @@ function buildLabourHTML(bill) {
   const total = bill.total;
   const rows = bill.rows.map((row,i) =>
     '<tr><td>'+(i+1)+'</td><td>'+escapeHTML(row.desc)+'</td>' +
-    '<td class="c">'+measure(row.nos)+'</td><td class="c">'+measure(row.len)+'</td>' +
+    '<td class="c">'+measure([row.nosText])+'</td><td class="c">'+measure([row.lenText])+'</td>' +
     '<td class="c">'+labourTypes[row.type]+'</td>' +
-    '<td class="c">'+measure(row.quantity)+' '+row.type+'</td>' +
-    '<td class="c">₹'+measure(row.rate)+'</td>' +
+    '<td class="c">'+measure(row.factors)+' '+row.type+'</td>' +
+    '<td class="c">₹'+measure([row.rateText])+'</td>' +
     '<td class="c"><strong>₹'+money(row.amount)+'</strong></td></tr>'
   ).join('');
 
@@ -679,8 +710,8 @@ function buildMaterialHTML(bill) {
   const total = bill.total;
   const rows = bill.rows.map((row,i) =>
     '<tr><td>'+(i+1)+'</td><td>'+escapeHTML(row.desc)+'</td>' +
-    '<td class="c">'+measure(row.qty)+' '+escapeHTML(row.unit)+'</td>' +
-    '<td class="c">₹'+measure(row.rate)+'</td>' +
+    '<td class="c">'+measure([row.qtyText])+' '+escapeHTML(row.unit)+'</td>' +
+    '<td class="c">₹'+measure([row.rateText])+'</td>' +
     '<td class="c"><strong>₹'+money(row.amount)+'</strong></td></tr>'
   ).join('');
 
