@@ -151,6 +151,43 @@ with sync_playwright() as pw:
     assert not errors, errors
     ctx.close()
 
+    # A rounded display used to turn nonzero factors into literal zeroes
+    # (while charging a positive amount). Keep the same exact factors in the
+    # editor, preview and print document without changing paise arithmetic.
+    ctx, page, errors = synthetic_page(browser)
+    page.locator("#tab-material").click()
+    fill_header(page, "m")
+    fill_material(page, "M1", PROBE, "0.0000001", "pcs", "1e7")
+    fill_material(page, "M2", "Small rate", "1e7", "pcs", "1e-7")
+    assert page.locator("#m-total-display").inner_text() == "₹2"
+    page.locator('#form-material button[onclick="previewBill(\'material\')"]').click()
+    material_rows = page.locator("#modal tbody tr")
+    assert material_rows.nth(0).locator("td").nth(2).inner_text() == "0.0000001 pcs"
+    assert material_rows.nth(1).locator("td").nth(3).inner_text() == "₹0.0000001"
+    with page.expect_popup() as launched:
+        page.locator("#modal-body button[onclick='doPrint()']").click()
+    assert launched.value.locator("tbody tr").nth(0).locator("td").nth(2).inner_text() == "0.0000001 pcs"
+    assert launched.value.locator("tbody tr").nth(1).locator("td").nth(3).inner_text() == "₹0.0000001"
+    check_pdf(launched.value, "₹2")
+    assert not errors, errors
+    ctx.close()
+
+    ctx, page, errors = synthetic_page(browser)
+    fill_header(page, "l")
+    fill_labour(page, "L1", PROBE, 1, "1e-7", "rft", "1e7")
+    assert page.locator("#ltot-L1").inner_text() == "0.000000328 rft"
+    assert page.locator("#l-total-display").inner_text() == "₹3.28"
+    page.locator('#form-labour button[onclick="previewBill(\'labour\')"]').click()
+    labour_row = page.locator("#modal tbody tr").first
+    assert labour_row.locator("td").nth(3).inner_text() == "0.0000001"
+    assert labour_row.locator("td").nth(5).inner_text() == "0.000000328 rft"
+    with page.expect_popup() as launched:
+        page.locator("#modal-body button[onclick='doPrint()']").click()
+    assert launched.value.locator("tbody tr").first.locator("td").nth(5).inner_text() == "0.000000328 rft"
+    check_pdf(launched.value, "₹3.28")
+    assert not errors, errors
+    ctx.close()
+
     ctx, page, errors = synthetic_page(browser, width=390)
     fill_header(page,"l")
     fill_labour(page,"L1",PROBE,1,2,"rft",10)
@@ -161,4 +198,4 @@ with sync_playwright() as pw:
     ctx.close()
     browser.close()
 
-print("PASS: empty/partial/negative/oversized validation; markup/attribute escaping; decimal paise totals; labour preview+print; eight-row material direct print and first-page A4 signature; 390px preview. No real customer data.")
+print("PASS: empty/partial/negative/oversized validation; markup/attribute escaping; decimal paise totals and exact small factors; labour preview+print; eight-row material direct print and first-page A4 signature; 390px preview. No real customer data.")
