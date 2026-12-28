@@ -545,8 +545,14 @@ function onTypeChange(id) {
   var type = document.getElementById('ltype-'+id).value;
   var htCell = document.getElementById('lhtcell-'+id);
   var nosEl  = document.getElementById('lnos-'+id);
-  const priorHeight = document.getElementById('lht-'+id)?.value ?? '';
-  const priorDepth = document.getElementById('ldepth-'+id)?.value ?? '';
+  // The height/depth controls are replaced when the measurement type
+  // changes. Keep their last visible values on this row's own cell so a
+  // temporary RFT or Sq ft selection doesn't silently discard dimensions.
+  // An existing blank input must overwrite the cached value too.
+  const currentHeight = document.getElementById('lht-'+id);
+  const currentDepth = document.getElementById('ldepth-'+id);
+  if (currentHeight) htCell.dataset.height = currentHeight.value;
+  if (currentDepth) htCell.dataset.depth = currentDepth.value;
   nosEl.style.opacity = '1';
   nosEl.title = 'Nos';
   if (type === 'rft') {
@@ -562,8 +568,8 @@ function onTypeChange(id) {
   }
   const nextHeight = document.getElementById('lht-'+id);
   const nextDepth = document.getElementById('ldepth-'+id);
-  if (nextHeight) nextHeight.value = priorHeight;
-  if (nextDepth) nextDepth.value = priorDepth;
+  if (nextHeight) nextHeight.value = htCell.dataset.height ?? '';
+  if (nextDepth) nextDepth.value = htCell.dataset.depth ?? '';
   calcL(id);
 }
 

@@ -13,6 +13,10 @@ The existing labour measurement formulas are preserved:
 - Running ft: number × length × 3.28
 - Cubic ft: number × length × width × depth (unchanged direct formula)
 
+Changing the measurement type retains previously entered height/width and depth
+in that draft row. Hidden dimensions never contribute to the active formula;
+clearing a visible dimension or deleting the row removes its saved value.
+
 Material amount is quantity × rate. Verify that these templates and units match
 the contract and measurements being invoiced; this app is not tax/accounting
 advice. Rates and quantities are multiplied as decimal values, rounded to paise

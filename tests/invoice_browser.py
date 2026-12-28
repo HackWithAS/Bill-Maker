@@ -196,6 +196,54 @@ with sync_playwright() as pw:
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
     ctx.close()
+    # Switching the measurement mode must not silently erase an entered
+    # width/depth. Hidden dimensions must never participate in the active
+    # formula, and intentionally clearing one must not resurrect old data.
+    ctx, page, errors = synthetic_page(browser)
+    fill_header(page, "l")
+    fill_labour(page, "L1", PROBE, 1, 2, "cft", 10, height=3, depth=4)
+    assert page.locator("#l-total-display").inner_text() == "₹240"
+    page.locator("#ltype-L1").select_option("rft")
+    assert page.locator("#lht-L1").count() == 0
+    assert page.locator("#ldepth-L1").count() == 0
+    assert page.locator("#l-total-display").inner_text() == "₹65.60"
+    preview = page.locator('#form-labour button[onclick="previewBill(\'labour\')"]')
+    preview.click()
+    assert page.locator("#modal tbody tr").first.locator("td").nth(3).inner_text() == "2"
+    page.locator("#modal-body button[onclick='closeModal()']").click()
+    page.locator("#ltype-L1").select_option("cft")
+    assert page.locator("#lht-L1").input_value() == "3"
+    assert page.locator("#ldepth-L1").input_value() == "4"
+    assert page.locator("#l-total-display").inner_text() == "₹240"
+    page.locator("#ltype-L1").select_option("sqft")
+    assert page.locator("#ldepth-L1").count() == 0
+    assert page.locator("#l-total-display").inner_text() == "₹645.60"
+    page.locator("#lht-L1").fill("5")
+    page.locator("#ltype-L1").select_option("cft")
+    assert page.locator("#lht-L1").input_value() == "5"
+    assert page.locator("#ldepth-L1").input_value() == "4"
+    assert page.locator("#l-total-display").inner_text() == "₹400"
+    preview.click()
+    assert page.locator("#modal tbody tr").first.locator("td").nth(3).inner_text().splitlines() == ["2", "W: 5", "D: 4"]
+    with page.expect_popup() as launched:
+        page.locator("#modal-body button[onclick='doPrint()']").click()
+    assert launched.value.locator("tbody tr").first.locator("td").nth(3).inner_text().splitlines() == ["2", "W: 5", "D: 4"]
+    check_pdf(launched.value, "₹400")
+    page.locator("#modal-body button[onclick='closeModal()']").click()
+    page.locator("#ldepth-L1").fill("")
+    page.locator("#ltype-L1").select_option("rft")
+    page.locator("#ltype-L1").select_option("cft")
+    assert page.locator("#ldepth-L1").input_value() == ""
+    preview.click()
+    assert "positive depth" in page.locator("#l-bill-error").inner_text()
+    assert page.locator("#modal").is_hidden()
+    page.locator("#row-L1 .del-btn").click()
+    page.locator('#form-labour button[onclick="addLabourRow()"]').first.click()
+    page.locator("#ltype-L4").select_option("cft")
+    assert page.locator("#lht-L4").input_value() == ""
+    assert page.locator("#ldepth-L4").input_value() == ""
+    assert not errors, errors
+    ctx.close()
     browser.close()
 
-print("PASS: empty/partial/negative/oversized validation; markup/attribute escaping; decimal paise totals and exact small factors; labour preview+print; eight-row material direct print and first-page A4 signature; 390px preview. No real customer data.")
+print("PASS: empty/partial/negative/oversized validation; markup/attribute escaping; decimal paise totals and exact small factors; labour preview+print; eight-row material direct print and first-page A4 signature; 390px preview; measurement switching and cleared/deleted row isolation. No real customer data.")
