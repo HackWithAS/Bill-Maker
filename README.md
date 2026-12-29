@@ -3,7 +3,11 @@
 This is the standalone legacy HTML invoice template, not the newer PSC Biller
 Android project or the Hisaab payroll system. Open index.html in a browser to make
 a labour/work or material/supply bill. No login or cloud storage is required;
-print/save PDF before closing the tab if you want to keep the bill.
+print/save PDF before closing the tab if you want to keep the bill. The page requests an external font when online; the browser can still use its fallback font offline. There is no cloud invoice storage.
+
+## Quick example (fictional data)
+
+Open [index.html](index.html), select Labour/Work or Material/Supply, enter the invoice number, date and a fictional client, then complete a line. For example, a material line with quantity 2 and rate ₹10 should preview ₹20. Choose **Preview Bill** to review the details, or **Print / Save PDF** to use the browser's print dialog. For labour examples, select the unit before entering the dimensions. Use the expected contract formula and verify the displayed amounts before printing.
 
 ## Measurement and amounts
 
@@ -29,9 +33,17 @@ quantity/dimension rows prevent preview/print. A zero rate is allowed on a
 complete line, but a bill must have a positive total. User-entered text is
 escaped in both bill preview and print. No real billing data is included in tests.
 
-## Offline regression test
+## Offline regression tests
 
-The browser check uses a locally installed Chromium, Python Playwright and
+The dependency-free [Node check](tests/labour-dimensions.cjs) runs the real invoice script with a synthetic DOM and print-popup adapter:
+
+```sh
+node tests/labour-dimensions.cjs
+```
+
+It checks the preserved eight-column invoice, square/running/cubic-foot and high-precision dimension values, calculation output, repeated measurement-mode switches and generated preview/print markup. It does not create a physical PDF.
+
+The separate [browser check](tests/invoice_browser.py) uses a locally installed Chromium, Python Playwright and
 PyMuPDF. Example:
 
 ```sh
