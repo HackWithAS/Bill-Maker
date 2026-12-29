@@ -450,7 +450,8 @@ function materialRow(id) {
 function rowTotals(rows) {
   const valid = rows.filter(row => !row.empty && !row.error);
   const total = valid.reduce((sum,row) => sum + row.amount, 0);
-  return {rows: valid, total: Number.isSafeInteger(total) ? total : null};
+  return {rows: valid, total: Number.isSafeInteger(total) ? total : null,
+    invalidCount: rows.filter(row => row.error).length};
 }
 function showValidation(type, message, field) {
   const error = document.getElementById((type === 'labour' ? 'l' : 'm')+'-bill-error');
@@ -589,11 +590,18 @@ function delL(id) {
   updateLTotal();
 }
 
+// Do not present a misleading total while any nonempty row is invalid.
+function updateDraftTotal(prefix, rows) {
+  const bill = rowTotals(rows);
+  const complete = bill.total !== null && bill.invalidCount === 0;
+  document.getElementById(prefix+'-total-display').textContent = complete ? '₹'+money(bill.total) : '—';
+  document.getElementById(prefix+'-words-display').textContent = bill.invalidCount
+    ? 'Complete or remove '+bill.invalidCount+' incomplete or invalid item(s) to see the bill total.'
+    : bill.total === null ? 'Total too large' : amountWords(bill.total);
+  document.getElementById(prefix+'-item-count').textContent = bill.rows.length;
+}
 function updateLTotal() {
-  const bill = rowTotals(lIds.map(labourRow));
-  document.getElementById('l-total-display').textContent = bill.total === null ? '—' : '₹'+money(bill.total);
-  document.getElementById('l-words-display').textContent = bill.total === null ? 'Total too large' : amountWords(bill.total);
-  document.getElementById('l-item-count').textContent = bill.rows.length;
+  updateDraftTotal('l', lIds.map(labourRow));
 }
 
 // ── MATERIAL BILL ────────────────────────────────────
@@ -640,10 +648,7 @@ function delM(id) {
 }
 
 function updateMTotal() {
-  const bill = rowTotals(mIds.map(materialRow));
-  document.getElementById('m-total-display').textContent = bill.total === null ? '—' : '₹'+money(bill.total);
-  document.getElementById('m-words-display').textContent = bill.total === null ? 'Total too large' : amountWords(bill.total);
-  document.getElementById('m-item-count').textContent = bill.rows.length;
+  updateDraftTotal('m', mIds.map(materialRow));
 }
 
 // ── Clear ────────────────────────────────────────────
