@@ -21,7 +21,7 @@ function fixture(row, expected) {
     'lht-L1':'3','ldepth-L1':'4','lrate-L1':'10','ltype-L1':'sqft',...row}))element(id).value=value;
   const printed=[];
   const sandbox={document:{getElementById:element},console,
-    window:{open(){return {document:{write(s){printed.push(s)},close(){}},focus(){},print(){}}}},
+    window:{open(){return {document:{readyState:"complete",write(s){printed.push(s)},close(){}},addEventListener(){},focus(){},print(){}}}},
     setTimeout(fn){fn()}};
   const context=vm.createContext(sandbox);vm.runInContext(script,context);
   const run=code=>vm.runInContext(code,context);
@@ -79,7 +79,7 @@ function measurementModeDraft() {
   elements.set('lhtcell-L1',cell);
   const printed=[];
   const sandbox={document:{getElementById:element},console,
-    window:{open(){return {document:{write(s){printed.push(s)},close(){}},focus(){},print(){}}}},
+    window:{open(){return {document:{readyState:"complete",write(s){printed.push(s)},close(){}},addEventListener(){},focus(){},print(){}}}},
     setTimeout(fn){fn()}};
   const context=vm.createContext(sandbox);vm.runInContext(script,context);
   const run=code=>vm.runInContext(code,context);

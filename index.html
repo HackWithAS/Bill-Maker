@@ -655,7 +655,7 @@ function updateMTotal() {
 function clearForm(type) {
   if (!confirm('All data will be cleared. Are you sure?')) return;
   showValidation(type,'');
-  _printHTML = '';
+  closeModal();
   if (type === 'labour') {
     document.getElementById('labour-tbody').innerHTML = '';
     lIds = []; lSeq = 0;
@@ -760,10 +760,12 @@ function buildMaterialHTML(bill) {
 
 // ── Preview & Print ──────────────────────────────────
 var _printHTML = '';
+var _printType = null;
 
 function previewBill(type) {
   const bill = collectBill(type);
-  if (!bill) { _printHTML = ''; return; }
+  if (!bill) { closeModal(); return; }
+  _printType = type;
   _printHTML = type === 'labour' ? buildLabourHTML(bill) : buildMaterialHTML(bill);
   document.getElementById('modal-body').innerHTML =
     _printHTML +
@@ -776,15 +778,23 @@ function previewBill(type) {
 
 function closeModal() {
   document.getElementById('modal').classList.remove('open');
+  document.getElementById('modal-body').innerHTML = '';
+  _printHTML = '';
+  _printType = null;
 }
 
 function doPrint() {
-  if (!_printHTML) return;
+  if (!_printType || !_printHTML || !document.getElementById('modal').classList.contains('open')) return;
+  printMarkup(_printHTML, _printType);
+}
+
+// The popup gets its own immutable invoice snapshot. Only a visible preview
+// can be printed again; a direct print never replaces or stores preview data.
+function printMarkup(markup, type) {
   var w = window.open('', '_blank');
   if (!w) {
-    const type = document.getElementById('form-labour').style.display === 'none' ? 'material' : 'labour';
-    showValidation(type, 'Allow the print popup in your browser, then try again.');
     if (document.getElementById('modal').classList.contains('open')) closeModal();
+    showValidation(type, 'Allow the print popup in your browser, then try again.');
     return;
   }
   w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>PS Construction Invoice</title><style>' +
@@ -811,17 +821,25 @@ function doPrint() {
     '.bill-words{font-size:11px;color:#555;font-style:italic;margin-bottom:16px;}' +
     '@media print{@page{margin:12mm;size:A4} body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}'  +
     'html,body{height:auto;} thead{display:table-header-group;} tr,.bill-sign-box{break-inside:avoid;} tfoot{display:table-row-group;}}' +
-    '</style></head><body>' + _printHTML + '</body></html>');
+    '</style></head><body>' + markup + '</body></html>');
+  let queued = false;
+  const printWhenReady = () => {
+    if (queued || w.closed || w.document.readyState !== 'complete') return;
+    queued = true;
+    // Let the fully loaded layout (including the embedded logo) finish
+    // rendering rather than printing at an arbitrary 400 ms deadline.
+    setTimeout(() => { if (!w.closed) { w.focus(); w.print(); } }, 0);
+  };
+  w.addEventListener('load', printWhenReady);
   w.document.close();
-  w.focus();
-  setTimeout(function(){ w.print(); }, 400);
+  printWhenReady();
 }
 
 function printBill(type) {
   const bill = collectBill(type);
-  if (!bill) { _printHTML = ''; return; }
-  _printHTML = type === 'labour' ? buildLabourHTML(bill) : buildMaterialHTML(bill);
-  doPrint();
+  if (!bill) return;
+  const markup = type === 'labour' ? buildLabourHTML(bill) : buildMaterialHTML(bill);
+  printMarkup(markup, type);
 }
 
 // ── Init ─────────────────────────────────────────────
