@@ -244,6 +244,53 @@ with sync_playwright() as pw:
     assert page.locator("#ldepth-L4").input_value() == ""
     assert not errors, errors
     ctx.close()
+    # Longer bills must not drop or repeat any item as the print table
+    # spans A4 pages. The header repeats; the total, notes and signatory
+    # must only appear once, after the final line.
+    ctx, page, errors = synthetic_page(browser)
+    page.locator("#tab-material").click()
+    fill_header(page, "m")
+    page.locator("#m-notes").fill("Synthetic notes at end.")
+    for _ in range(39):
+        page.locator('#form-material button[onclick="addMaterialRow()"]').first.click()
+    for i in range(1, 43):
+        fill_material(page, "M" + str(i), f"MAT-{i:03d}: Fictional sample", 1, "pcs", 100)
+    expected = "₹4,200"
+    assert page.locator("#m-total-display").inner_text() == expected
+    with page.expect_popup() as launched:
+        page.locator('#form-material button[onclick="printBill(\'material\')"]').click()
+    popup = launched.value
+    popup.locator(".bill-sign-name").wait_for()
+    with tempfile.TemporaryDirectory() as tmp:
+        pdf = Path(tmp) / "synthetic-long.pdf"
+        popup.pdf(path=str(pdf), format="A4", print_background=True, prefer_css_page_size=True)
+        with fitz.open(pdf) as document:
+            assert len(document) > 1
+            pages = [" ".join(p.get_text().split()) for p in document]
+            assert all(pages), "unexpected blank page"
+            for pdf_page in document:
+                assert abs(pdf_page.rect.width - 595.28) < 2
+                assert abs(pdf_page.rect.height - 841.89) < 2
+            text = " ".join(pages)
+            positions = []
+            for i in range(1, 43):
+                marker = f"MAT-{i:03d}:"
+                assert text.count(marker) == 1, marker
+                positions.append(text.index(marker))
+            assert positions == sorted(positions), "out-of-order invoice lines"
+            assert text.count("TOTAL PAYABLE AMOUNT") == 1
+            assert text.count("Synthetic notes at end.") == 1
+            assert text.count("Authorized Signatory & Stamp") == 1
+            assert (positions[-1] < text.index("TOTAL PAYABLE AMOUNT")
+                    < text.index(expected) < text.index("Synthetic notes at end.")
+                    < text.index("Authorized Signatory & Stamp"))
+            for continuation in pages[1:]:
+                if "MAT-" in continuation:
+                    assert "Description" in continuation, "missing repeated heading"
+            print(f"PASS: 42 material lines across {len(document)} A4 pages; order, totals and signatory intact.")
+    popup.close()
+    assert not errors, errors
+    ctx.close()
     browser.close()
 
-print("PASS: empty/partial/negative/oversized validation; markup/attribute escaping; decimal paise totals and exact small factors; labour preview+print; eight-row material direct print and first-page A4 signature; 390px preview; measurement switching and cleared/deleted row isolation. No real customer data.")
+print("PASS: empty/partial/negative/oversized validation; markup/attribute escaping; decimal paise totals and exact small factors; labour preview+print; eight-row material direct print and first-page A4 signature; 390px preview; measurement switching and cleared/deleted row isolation; multiple-page print fidelity. No real customer data.")

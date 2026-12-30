@@ -55,5 +55,8 @@ The check uses fictional customer information, blocks external network requests
 and suppresses the OS print dialog, but renders the actual generated print popup
 to A4 PDFs. It verifies markup stays text, validation, exact amounts, a
 three-item labour bill, an eight-item material bill with signatory on page one,
-and a 390px mobile preview. Longer invoices may flow onto additional A4 pages;
-no one-page guarantee is made for arbitrary item counts.
+and a 390px mobile preview. The 42-item material test also verifies multiple
+A4 pages: every item is printed exactly once and in order, continuation
+headings are repeated, and the total, notes and signatory appear once after
+the final line. Longer invoices may flow onto additional A4 pages; no one-page
+guarantee is made for arbitrary item counts.
